@@ -1,0 +1,24 @@
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  const errs = [];
+  p.on('pageerror', e => errs.push('PAGEERR ' + e.message));
+  p.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errs.push('CONSOLE ' + m.text()); });
+  await p.goto('file:///tmp/statool/index.html#sheet'); await p.waitForTimeout(500);
+  const tas = await p.$$('.notebox textarea');
+  await tas[0].fill('הערה כללית <script>x</script>'); await tas[1].fill('המרצה אמר: SE קטן פי √n');
+  await p.click('.shbody >> nth=0'); await p.keyboard.press('End'); await p.keyboard.type(' תוספת שלי');
+  await p.click('h1'); await p.waitForTimeout(900);
+  const st = await p.evaluate(() => JSON.parse(localStorage.getItem('statool-state-v1')));
+  console.log('notes', JSON.stringify(st.notes)); console.log('sheet keys', Object.keys(st.sheet), (st.sheet[1] || '').includes('תוספת שלי'));
+  await p.reload(); await p.waitForTimeout(500);
+  console.log('after reload has edit', await p.$eval('.shbody', e => e.textContent.includes('תוספת שלי')), 'reset visible', await p.$eval('.shtool .linkbtn', e => e.style.visibility));
+  await p.screenshot({ path: '/tmp/statool/test/sheet.png' });
+  await p.click('.shtool .linkbtn'); await p.waitForTimeout(200);
+  console.log('after reset has edit', await p.$eval('.shbody', e => e.textContent.includes('תוספת שלי')));
+  await p.goto('file:///tmp/statool/index.html#u-1'); await p.waitForTimeout(300); await p.click('.tabs [data-k=sum]');
+  console.log('unit note', await p.$eval('.notebox textarea', e => e.value));
+  console.log(errs.length ? errs.join('\n') : 'NO ERRORS');
+  await b.close();
+})().catch(e => { console.error('TESTFAIL', e); process.exit(1); });
