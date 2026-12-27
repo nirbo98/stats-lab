@@ -16,8 +16,16 @@ const REV = [1, 3, 7, 14, 30], BOX = [0, 1, 3, 7, 16];
 
 /* ---------- state ---------- */
 const LS = 'statool-state-v1';
-const fresh = () => ({ v: 2, upd: 0, exam: '', covered: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 }, u: {}, cards: {}, mist: [], notes: {}, sheet: {}, calc: 0, gen: {}, exams: [], days: {} });
-function migrate(s) { if ((s.v || 1) < 2) { s.notes ||= {}; if (s.notes[0] != null) { s.notes.g = s.notes[0]; delete s.notes[0]; } s.covered ||= {}; s.covered[0] = 1; s.v = 2; } return s; }
+const fresh = () => ({ v: 3, upd: 0, exam: '', covered: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1 }, u: {}, cards: {}, mist: [], notes: {}, sheet: {}, calc: 0, gen: {}, exams: [], days: {} });
+function migrate(s) { if ((s.v || 1) < 2) { s.notes ||= {}; if (s.notes[0] != null) { s.notes.g = s.notes[0]; delete s.notes[0]; } s.covered ||= {}; s.covered[0] = 1; s.v = 2; }
+  if (s.v < 3) { // lessons 9–11 were rewritten from the lecture decks: progress keyed by the old questions no longer means anything
+    const old = u => +u >= 9 && +u <= 11;
+    [9, 10, 11].forEach(id => { s.covered[id] = 1; delete (s.u || {})[id];
+      const e = (s.sheet || {})[id]; if (e != null) { const t = new DOMParser().parseFromString(e.replace(/<\/(li|dd|dt|p|div|h3|h4|tr)>|<br>/g, '\n$&'), 'text/html').body.textContent.replace(/\n\s*\n/g, '\n').trim(); s.notes ||= {}; s.notes[id] = [s.notes[id], 'הטקסט שערכתם בגרסה הקודמת של השיעור:\n' + t].filter(Boolean).join('\n\n'); delete s.sheet[id]; } });
+    Object.keys(s.cards || {}).forEach(k => { if (old(k.split(':')[0])) delete s.cards[k]; });
+    s.mist = (s.mist || []).filter(m => !old(m.u)); ['coding', 'shrink', 'slopes', 'cv'].forEach(g => delete (s.gen || {})[g]); s.v = 3;
+  }
+  return s; }
 let st = fresh();
 try { const raw = localStorage.getItem(LS); if (raw) st = migrate(Object.assign(fresh(), JSON.parse(raw))); } catch (e) { }
 const us = id => (st.u[id] ||= { read: {}, quiz: { best: -1, n: 0 }, labs: {}, rev: null, we: {} });
@@ -302,7 +310,7 @@ function tLearn(b, u) {
   if (fl.length) { const c = el('div', { class: 'card flat fnd' }); c.innerHTML = `<h3>מושגי יסוד שהשיעור נשען עליהם</h3><p class="small muted">לחצו על מושג לתזכורת קצרה. ההסבר המלא, עם מעבדה ושאלות, ביחידת היסודות.</p><div class="fchips">${fl.map(j => `<details class="fchip"><summary>${FSHORT[j][0]}</summary><div>${fmt(FSHORT[j][1])} <a href="#u-0" data-fs="${j}">להסבר המלא ←</a></div></details>`).join('')}</div>`; c.addEventListener('click', e => { const a = e.target.closest('[data-fs]'); if (a) { FOCUS = +a.dataset.fs; TAB[0] = 'learn'; } }); b.appendChild(c); }
   if (u.id === 0) { const c = el('div', { class: 'card flat fnd' }); c.innerHTML = `<h3>מפת היסודות: איפה כל מושג חוזר בקורס</h3><table class="t ftoc">${FSHORT.map((f, j) => { const us2 = Object.keys(FLINK).filter(k => FLINK[k].includes(j)).map(Number); return `<tr><td><a href="#u-0" data-go="${j}">${j + 1}. ${f[0]}</a></td><td class="small">${us2.map(k => `<a href="#u-${k}">${k}</a>`).join(' · ')}</td></tr>`; }).join('')}</table>`; c.addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); const t = $('#sec-0-' + a.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }); b.appendChild(c); }
   u.sections.forEach((sec, j) => {
-    const c = el('section', { class: 'card sec', id: 'sec-' + u.id + '-' + j }), lf = LIFE.s[u.id + '.' + j]; c.innerHTML = `<h3><span class="n">${u.id}.${j + 1}</span>${sec.t}</h3>${lf ? `<div class="life"><b>קודם אינטואיציה, מהחיים</b><div>${fmt(lf)}</div></div>` : ''}${fmt(sec.h)}`;
+    const c = el('section', { class: 'card sec', id: 'sec-' + u.id + '-' + j }), lf = LIFE.s[u.id + '.' + j]; c.innerHTML = `<h3><span class="n">${u.id}.${j + 1}</span>${sec.t}</h3>${lf ? `<div class="life"><b>קודם אינטואיציה, מהחיים</b><div>${fmt(lf)}</div></div>` : ''}${sec.src ? `<p class="src">${sec.src}</p>` : ''}${fmt(sec.h)}`;
     if (sec.check) c.appendChild(askItem(sec.check, ok => { s.read[j] = 1; bump(); if (!ok) logMiss({ k: 'q', ref: u.id + ':c' + j, u: u.id }); save(); }, { head: `בדיקה קצרה${s.read[j] ? ' · עניתם כבר בעבר' : ''}` }));
     else { const bb = btn(s.read[j] ? 'סומן כנקרא' : 'סיימתי את הקטע', () => { s.read[j] = 1; save(); bb.textContent = 'סומן כנקרא'; }); c.appendChild(bb); }
     b.appendChild(c);
@@ -347,7 +355,7 @@ function tPrac(b, u) {
     host.appendChild(btn('לנסות שוב', () => route(), 'btn sm ghost'));
   } }), 'btn');
   host.appendChild(go); b.appendChild(host);
-  const wf = el('div', { class: 'card' }); wf.innerHTML = `<h3>מה יקרה אם…?</h3><p class="small muted">שאלות בלי חישוב: משנים דבר אחד (n, α, Prior, מירכוז, λ, סף…) וצריך לחזות מה יקרה. המספרים משתנים בכל סבב. אחרי כל שאלה כדאי לבדוק את התשובה במעבדה.</p>`;
+  const wf = el('div', { class: 'card' }); wf.innerHTML = `<h3>מה יקרה אם…?</h3><p class="small muted">שאלות בלי חישוב: משנים דבר אחד (n, α, Prior, מרכוז, r בין מנבאים, סף…) וצריך לחזות מה יקרה. המספרים משתנים בכל סבב. אחרי כל שאלה כדאי לבדוק את התשובה במעבדה.</p>`;
   wf.appendChild(btn('סבב שאלות', () => runQuiz(wf, wiItems([u.id], 8), { title: 'מה יקרה אם… ' + UL(u.id), onEnd: (sc, r, w) => w.appendChild(btn('סבב נוסף', () => tPrac(b.replaceChildren() || b, u), 'btn sm')) }), 'btn'));
   b.appendChild(wf);
   const mix = el('div', { class: 'card' }); mix.innerHTML = `<h3>תרגול משולב</h3><p class="small muted">שאלות מהשיעור הזה מעורבבות עם שיעורים קודמים. קשה יותר, ובדיוק בגלל זה עובד: צריך לזהות קודם איזה כלי מתאים.</p>`;
@@ -603,8 +611,8 @@ const claude_use = async n => { try { return window.claude && claude.use ? await
 /* ---------- method ---------- */
 function pageMethod(m) {
   const M = [
-    ['סימולציה של חזרות רבות', 'מעבדות "אלפי מדגמים" בכל שיעור: התפלגות דגימה, עוצמה, BF, הטיה, bias–variance', 'כשרואים תוחלת והתפלגות נבנות מאלפי חזרות, מבינים מה נוסחה אומרת בלי לחשב אותה ידנית. זה גם הדגש של המרצה בקורס: הבנה עמוקה, לא חישוב.', 'Chance, delMas & Garfield, 2004; Tintle et al., 2011'],
-    ['חיזוי "מה יקרה אם"', 'שאלות "מה יקרה אם…" בכל שיעור ובמבחן המדומה', 'לחזות את ההשפעה של שינוי אחד (n, α, Prior, λ) מחייב מודל מנטלי של המנגנון, ולא רק זיכרון של נוסחה.', 'Crouch et al., 2004'],
+    ['סימולציה של חזרות רבות', 'מעבדות "אלפי מדגמים" בכל שיעור: התפלגות דגימה, עוצמה, BF, הטיה, מולטיקולינאריות', 'כשרואים תוחלת והתפלגות נבנות מאלפי חזרות, מבינים מה נוסחה אומרת בלי לחשב אותה ידנית. זה גם הדגש של המרצה בקורס: הבנה עמוקה, לא חישוב.', 'Chance, delMas & Garfield, 2004; Tintle et al., 2011'],
+    ['חיזוי "מה יקרה אם"', 'שאלות "מה יקרה אם…" בכל שיעור ובמבחן המדומה', 'לחזות את ההשפעה של שינוי אחד (n, α, Prior, מרכוז) מחייב מודל מנטלי של המנגנון, ולא רק זיכרון של נוסחה.', 'Crouch et al., 2004'],
     ['תרגול שליפה', 'בדיקות קצרות בסוף כל קטע, מבחן שיעור, תרגול משולב, כרטיסיות', 'לשלוף מהזיכרון משפר שימור יותר מקריאה חוזרת, גם בלי משוב. זו אחת משתי הטכניקות היחידות שקיבלו "תועלת גבוהה" בסקירה של Dunlosky ועמיתיו.', 'Roediger & Karpicke, 2006; Dunlosky et al., 2013; Adesope et al., 2017 (מטא־אנליזה)'],
     ['חזרה מרווחת', 'חזרות על כל שיעור אחרי 1, 3, 7, 14 ו־30 ימים; כרטיסיות לייטנר', 'פיזור החזרות לאורך זמן עדיף על ריכוז. המרווח האופטימלי הוא בערך 10%–20% מהזמן עד המבחן, ולכן כשמזינים תאריך מבחן הכלי דוחס את המרווחים ל־20% מהימים שנשארו.', 'Cepeda et al., 2006; Cepeda et al., 2008'],
     ['שזירה (interleaving)', 'תרגול משולב, מחולל "מעורב", "איזה ניתוח מתאים?"', 'ערבוב סוגי בעיות מאלץ להחליט קודם איזה כלי מתאים, וזו בדיוק המיומנות שנבחנת. האפקט חזק במיוחד כשהקטגוריות דומות זו לזו.', 'Rohrer & Taylor, 2007; Brunmair & Richter, 2019 (מטא־אנליזה)'],

@@ -10,9 +10,9 @@ const S = (() => {
 
   /* ---------- RNG (seedable) ---------- */
   let seed = (Date.now() % 2147483646) + 1;
-  const setSeed = s => { seed = (s % 2147483646) + 1; };
-  const rand = () => { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; };
   let spare = null;
+  const setSeed = s => { seed = (s % 2147483646) + 1; spare = null; };
+  const rand = () => { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; };
   const randn = () => { if (spare != null) { const s = spare; spare = null; return s; } let u, v, r; do { u = rand() * 2 - 1; v = rand() * 2 - 1; r = u * u + v * v; } while (r >= 1 || r === 0); const m = Math.sqrt(-2 * Math.log(r) / r); spare = v * m; return u * m; };
   const rint = (a, b) => a + Math.floor(rand() * (b - a + 1));
   const pick = a => a[Math.floor(rand() * a.length)];
@@ -117,22 +117,6 @@ const S = (() => {
     const R2 = 1 - SSE / SST;
     return { b, se, t, p: pv, yhat, res, SSE, SST, R2, adjR2: 1 - (1 - R2) * (n - 1) / (n - p), df, s2 };
   }
-  // standardized lasso/elastic net by coordinate descent (X standardized, y centered). alpha=1 lasso, 0 ridge
-  function enet(X, y, lambda, alpha = 1, iters = 200) {
-    const n = y.length, k = X[0].length, b = Array(k).fill(0), r = y.slice();
-    for (let it = 0; it < iters; it++) {
-      let maxd = 0;
-      for (let j = 0; j < k; j++) {
-        let rho = 0, xx = 0; for (let i = 0; i < n; i++) { rho += X[i][j] * (r[i] + X[i][j] * b[j]); xx += X[i][j] ** 2; }
-        rho /= n; xx /= n;
-        const st = Math.sign(rho) * Math.max(0, Math.abs(rho) - lambda * alpha);
-        const nb = st / (xx + lambda * (1 - alpha));
-        const d = nb - b[j]; if (d) { for (let i = 0; i < n; i++) r[i] -= X[i][j] * d; b[j] = nb; maxd = Math.max(maxd, Math.abs(d)); }
-      }
-      if (maxd < 1e-7) break;
-    }
-    return b;
-  }
   // logistic regression via IRLS; X without intercept
   function logit(X, y, iters = 30) {
     const n = y.length, p = X[0].length + 1, Z = X.map(r => [1, ...r]); let b = Array(p).fill(0);
@@ -153,5 +137,5 @@ const S = (() => {
   const fmtP = p => p < .001 ? '< .001' : fmt(p, 3).replace(/^0/, '');
   const fmtBF = b => b >= 1000 ? '> 1000' : b < 0.001 ? '< 0.001' : fmt(b, b < 10 ? 2 : 1);
 
-  return { sum, mean, variance, sd, median, quantile, cor, rand, randn, rint, pick, shuffle, rexp, rgamma, rbeta, setSeed, lgamma, ibeta, dbeta, pbeta, qbeta, dnorm, pnorm, qnorm, dt, pt, qt, pf, dbinom, logistic, bf10t, bfLabel, solve, inv, ols, enet, logit, r2, fmt, fmtP, fmtBF };
+  return { sum, mean, variance, sd, median, quantile, cor, rand, randn, rint, pick, shuffle, rexp, rgamma, rbeta, setSeed, lgamma, ibeta, dbeta, pbeta, qbeta, dnorm, pnorm, qnorm, dt, pt, qt, pf, dbinom, logistic, bf10t, bfLabel, solve, inv, ols, logit, r2, fmt, fmtP, fmtBF };
 })();

@@ -8,7 +8,11 @@ function el(tag, attrs = {}, html) {
   return e;
 }
 // ⟦...⟧ → inline formula/code
-const fmt = s => String(s).replace(/⟦([^⟧]*)⟧/g, (_, f) => `<span class="f">${f}</span>`);
+// Hebrew words inside an LTR formula are isolated, so "a·תמיכה)·לחץ" keeps its left-to-right order
+// .80 and −.16 lose their leading sign to the wrong side inside Hebrew text; an LRM before them (never inside a tag) keeps it in place
+const TAG = '<\\/?[a-z][^>]*>', NUMRE = new RegExp(`(${TAG}|^|[^\\w\u200e.])([−-]\\.?\\d|\\.\\d)|${TAG}`, 'gi');
+const ltrNum = s => String(s).replace(NUMRE, (m, a, n) => n ? a + '\u200e' + n : m);
+const fmt = s => ltrNum(s).replace(/⟦([^⟧]*)⟧/g, (_, f) => `<span class="f">${f.replace(/[\u0590-\u05FF](?:[\u0590-\u05FF ]*[\u0590-\u05FF])?/g, '\u2068$&\u2069')}</span>`);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -60,8 +64,9 @@ function axes(W, H, o) {
   }
   (o.xt || ticks(x0, x1, narrow ? 4 : 8, o.xf)).forEach(v => { g += `<line class="ax" x1="${sx(v)}" x2="${sx(v)}" y1="${H - m.b}" y2="${H - m.b + 4}"/><text class="tk" x="${sx(v)}" y="${H - m.b + 17}" text-anchor="middle">${(o.xf || (v => F(v, 2)))(v)}</text>`; });
   g += `<line class="ax" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
-  if (o.xl) g += `<text class="al" x="${(m.l + W - m.r) / 2}" y="${H - 3}" text-anchor="middle">${o.xl}</text>`;
-  if (o.yl) g += `<text class="al" x="12" y="${(m.t + H - m.b) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(m.t + H - m.b) / 2})">${o.yl}</text>`;
+  const rtl = t => /[\u0590-\u05FF]/.test(t) ? ' direction="rtl"' : ''; // mixed Hebrew/Latin labels read right to left
+  if (o.xl) g += `<text class="al" x="${(m.l + W - m.r) / 2}" y="${H - 3}" text-anchor="middle"${rtl(o.xl)}>${o.xl}</text>`;
+  if (o.yl) g += `<text class="al" x="12" y="${(m.t + H - m.b) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(m.t + H - m.b) / 2})"${rtl(o.yl)}>${o.yl}</text>`;
   const curve = (f, a = x0, b = x1, n = 220) => { let d = ''; for (let i = 0; i <= n; i++) { const x = a + (b - a) * i / n, y = f(x); if (!isFinite(y)) continue; d += (d ? 'L' : 'M') + sx(x).toFixed(1) + ',' + sy(Math.min(Math.max(y, y0 - (y1 - y0)), y1 + (y1 - y0))).toFixed(1); } return d; };
   const area = (f, a, b, n = 140) => { a = Math.max(a, x0); b = Math.min(b, x1); if (b <= a) return ''; let d = `M${sx(a)},${sy(Math.max(y0, 0))}`; for (let i = 0; i <= n; i++) { const x = a + (b - a) * i / n; d += `L${sx(x).toFixed(1)},${sy(Math.min(f(x), y1)).toFixed(1)}`; } return d + `L${sx(b)},${sy(Math.max(y0, 0))}Z`; };
   return { sx, sy, g, m, curve, area, W, H, narrow };

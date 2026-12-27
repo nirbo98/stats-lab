@@ -104,70 +104,6 @@ LABS.slopesim = { u: 8, t: 'התפלגות הדגימה של השיפוע', make
   body.append(controls(sb, sn, ss, runBtns(add, () => { runs = []; draw(); }, 1000)), f1.node, f2.node, info); add(200); return card;
 } };
 
-/* ---------- U9: centering and the stability of b1 ---------- */
-LABS.centersim = { u: 9, t: 'מירכוז באינטראקציה: 300 מדגמים', make() {
-  const { card, body } = labCard('למה b₁ "קופץ" כשלא ממרכזים', 'מודל עם אינטראקציה: ציון ~ שעות לימוד × חרדה. החרדה נמדדת בסולם 20–80. בכל מדגם (n = 80) אומדים את המודל פעמיים: עם חרדה גולמית ועם חרדה ממורכזת. כל נקודה היא מדגם.', ['למה b₁ בלי מירכוז מפוזר הרבה יותר? על איזה נבדק הוא מדבר?', 'האם b₃ משתנה בכלל בין שני המודלים?', 'הזיזו את גודל האינטראקציה ל־0. מה קורה להבדל?']);
-  let b3 = -.02, res = []; const f = fig(220), info = el('div');
-  const run = () => { res = []; for (let s = 0; s < 300; s++) { const X = [], Y = []; for (let i = 0; i < 80; i++) { const h = 10 * S.rand(), z = 50 + 10 * S.randn(); X.push([h, z]); Y.push(50 + 2 * h - .1 * (z - 50) + b3 * h * (z - 50) + 8 * S.randn()); } const zm = S.mean(X.map(r => r[1])); const raw = S.ols(X.map(([h, z]) => [h, z, h * z]), Y), cen = S.ols(X.map(([h, z]) => [h, z - zm, h * (z - zm)]), Y); if (raw && cen) res.push([raw.b[1], cen.b[1], raw.b[3], cen.b[3]]); } draw(); };
-  const s3 = slider({ label: 'אינטראקציה אמיתית (שינוי בשיפוע לכל נקודת חרדה)', min: -.06, max: .06, step: .005, value: b3, show: v => F(v, 3), on: v => { b3 = v; run(); } });
-  function draw() {
-    const g = j => res.map(r => r[j]), all = [...g(0), ...g(1)], lo = Math.min(...all) - .3, hi = Math.max(...all) + .3;
-    f.draw((W, H) => { const A = axes(W, H, { x: [lo, hi], y: [-.6, 1.6], noY: true, noGrid: true, xl: 'b₁ (השיפוע של שעות לימוד)', m: { l: 130 } }); return A.g + strip(A, g(0), A.sy(1), 'gB') + strip(A, g(1), A.sy(0), 'gA') + txt(8, A.sy(1) + 4, 'חרדה גולמית', 'lb', 'start') + txt(8, A.sy(0) + 4, 'חרדה ממורכזת', 'lb', 'start') + vline(A, 2, 'mu', H); });
-    info.innerHTML = readout([['SD של b₁, גולמי', F(S.sd(g(0)), 3), 'bad'], ['SD של b₁, ממורכז', F(S.sd(g(1)), 3), 'ok'], ['ממוצע b₁ גולמי', F(S.mean(g(0)), 2)], ['ממוצע b₁ ממורכז', F(S.mean(g(1)), 2)], ['b₃ זהה בשני המודלים', res.filter(r => Math.abs(r[2] - r[3]) < 1e-6).length + ' / ' + res.length]]) + `<p class="small muted">בלי מירכוז, b₁ הוא השיפוע אצל מי שהחרדה שלו 0, ערך שלא קיים בסולם. זו אקסטרפולציה רחוקה מהנתונים, ולכן הוא רועש ומשנה משמעות. אחרי מירכוז הוא השיפוע אצל נבדק עם חרדה ממוצעת (קו שחור: 2).</p>`;
-  }
-  body.append(controls(s3, btn('עוד 300 מדגמים', run, 'btn sm')), f.node, info); run(); return card;
-} };
-
-/* ---------- U10: bias-variance by simulation ---------- */
-LABS.bvsim = { u: 10, t: 'Bias–Variance: 150 מערכי נתונים', make() {
-  const { card, body } = labCard('מה קורה "בממוצע" למודל מורכב מדי', 'מאמנים את אותו מודל פולינומי על 150 מערכי נתונים שונים מאותה אוכלוסייה. למעלה: 30 מהעקומות שהתקבלו, הממוצע שלהן (ורוד) והאמת (שחור). למטה, לכל דרגה: bias² (כמה העקומה הממוצעת רחוקה מהאמת), variance (כמה העקומות מתפזרות סביב הממוצע), ושגיאת המבחן הצפויה.', ['בדרגה 1: האם הבעיה היא bias או variance?', 'בדרגה 9: האם העקומה הממוצעת קרובה לאמת? אז למה המודל גרוע?', 'הגדילו n. איזה רכיב קטן, ואיזה כמעט לא זז?']);
-  let deg = 3, n = 25; const f1 = fig(220), f2 = fig(200), info = el('div');
-  const truth = x => Math.sin(2.2 * x) + .5 * x, grid = Array.from({ length: 41 }, (_, i) => -1.5 + 3 * i / 40), feats = (x, d) => Array.from({ length: d }, (_, j) => (x / 1.5) ** (j + 1));
-  let stats = [], curves = [];
-  const compute = () => {
-    S.setSeed(777 + n); const R = 150, D = 10, sets = Array.from({ length: R }, () => Array.from({ length: n }, () => { const x = -1.5 + 3 * S.rand(); return [x, truth(x) + .45 * S.randn()]; })); S.setSeed(Date.now() % 1e6);
-    stats = []; curves = [];
-    for (let d = 1; d <= D; d++) {
-      const preds = sets.map(P => { const b = lsqB(P.map(p => feats(p[0], d)), P.map(p => p[1]), 1e-6); return grid.map(x => b[0] + feats(x, d).reduce((s, v, j) => s + v * b[j + 1], 0)); });
-      const mean = grid.map((_, g) => S.mean(preds.map(p => p[g]))), bias2 = S.mean(grid.map((x, g) => (mean[g] - truth(x)) ** 2)), vr = S.mean(grid.map((_, g) => S.variance(preds.map(p => p[g]))));
-      stats.push([d, bias2, vr, bias2 + vr + .45 ** 2]); curves.push({ preds: preds.slice(0, 30), mean });
-    } draw();
-  };
-  const sd = slider({ label: 'דרגת פולינום', min: 1, max: 10, step: 1, value: deg, show: v => v, on: v => { deg = v; draw(); } });
-  const sn = slider({ label: 'n בכל מערך נתונים', min: 12, max: 100, step: 1, value: n, show: v => v, on: v => { n = v; clearTimeout(sn.t); sn.t = setTimeout(compute, 150); } });
-  function draw() {
-    const c = curves[deg - 1]; if (!c) return;
-    f1.draw((W, H) => { const A = axes(W, H, { x: [-1.5, 1.5], y: [-3, 3], xl: 'x', yl: 'y', yf: v => F(v, 0) }); const path = arr => grid.map((x, g) => (g ? 'L' : 'M') + A.sx(x).toFixed(1) + ',' + A.sy(Math.max(-3.2, Math.min(3.2, arr[g]))).toFixed(1)).join('');
-      return A.g + c.preds.map(p => `<path class="cv ghost" d="${path(p)}" style="opacity:.35;stroke:var(--sea3)"/>`).join('') + `<path class="cv h0" d="${A.curve(truth)}" style="stroke-width:2.5"/><path class="cv h1" d="${path(c.mean)}" style="stroke-width:3"/>`; });
-    const lg = v => Math.log10(Math.max(1e-4, v)), all = stats.flatMap(s => [s[1], s[2], s[3]]), ylo = Math.floor(lg(Math.min(...all))), yhi = Math.min(2, Math.ceil(lg(Math.max(...all))));
-    f2.draw((W, H) => { const A = axes(W, H, { x: [1, 10], y: [ylo, yhi], xl: 'דרגה', yl: 'סקאלה לוגריתמית', xt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], xf: v => F(v, 0), yf: v => F(10 ** v, v < 0 ? 3 : 0) }); const line = (j, cl) => `<path class="cv ${cl}" d="${stats.map((s, i) => (i ? 'L' : 'M') + A.sx(s[0]) + ',' + A.sy(Math.min(yhi, lg(s[j])))).join('')}"/>`; return A.g + line(1, 'amb') + line(2, 'p1') + line(3, 'h1') + vline(A, deg, 'crit', H); });
-    const s = stats[deg - 1];
-    info.innerHTML = readout([['bias²', F(s[1], 4), 'amb'], ['variance', F(s[2], 4)], ['שגיאת מבחן צפויה', F(s[3], 3), 'acc'], ['הדרגה הטובה ביותר', stats.reduce((a, b) => b[3] < a[3] ? b : a)[0]]]) + `<div class="legend"><span><i style="background:var(--br)"></i>bias²</span><span><i style="background:var(--sea3)"></i>variance</span><span><i style="background:var(--mg)"></i>שגיאת מבחן צפויה = bias² + variance + רעש</span></div>`;
-  }
-  body.append(controls(sd, sn), f1.node, f2.node, info); compute(); return card;
-} };
-
-/* ---------- U11: selection stability ---------- */
-LABS.lassostab = { u: 11, t: 'יציבות הבחירה של LASSO: 100 מדגמים', make() {
-  const { card, body } = labCard('באיזו תדירות כל מנבא נבחר', '8 מנבאים: X1, X2, X3 באמת קשורים ל־Y; X4 מתואם מאוד עם X1 אבל לא תורם בעצמו; השאר רעש. מריצים LASSO על 100 מדגמים ובודקים בכמה מהם כל מקדם יצא שונה מ־0.', ['עם λ קטן: כמה מנבאי רעש "נבחרים" לפעמים?', 'מה קורה ל־X1 ול־X4? האם LASSO בוחר ביניהם בעקביות?', 'עברו ל־Elastic Net. מה משתנה בזוג X1/X4?']);
-  let ll = -2.3, n = 80, alpha = 1, freq = []; const f = fig(230), info = el('div');
-  const run = () => { const lam = Math.exp(ll), cnt = Array(8).fill(0);
-    for (let s = 0; s < 100; s++) {
-      const Xr = [], yr = []; for (let i = 0; i < n; i++) { const z = Array.from({ length: 8 }, () => S.randn()); z[3] = .9 * z[0] + Math.sqrt(1 - .81) * z[3]; Xr.push(z); yr.push(z[0] - .7 * z[1] + .5 * z[2] + 1.2 * S.randn()); }
-      const mu = Array.from({ length: 8 }, (_, j) => S.mean(Xr.map(r => r[j]))), sdv = Array.from({ length: 8 }, (_, j) => S.sd(Xr.map(r => r[j]))), X = Xr.map(r => r.map((v, j) => (v - mu[j]) / sdv[j])), ym = S.mean(yr), y = yr.map(v => v - ym);
-      S.enet(X, y, lam, alpha, 150).forEach((b, j) => { if (Math.abs(b) > 1e-6) cnt[j]++; });
-    } freq = cnt; draw(); };
-  const sl = slider({ label: 'log λ', min: -5, max: 0, step: .1, value: ll, on: v => { ll = v; run(); } });
-  const sn = slider({ label: 'n', min: 30, max: 300, step: 10, value: n, show: v => v, on: v => { n = v; run(); } });
-  const sg = seg([['1', 'LASSO'], ['0.5', 'Elastic Net (α = .5)']], '1', k => { alpha = +k; run(); });
-  function draw() {
-    f.draw((W, H) => { const A = axes(W, H, { x: [.4, 8.6], y: [0, 100], xl: 'מנבא', yl: 'נבחר ב־% מהמדגמים', xt: [1, 2, 3, 4, 5, 6, 7, 8], xf: v => 'X' + v, yf: v => v + '%' }); const bw = (A.sx(2) - A.sx(1)) * .6;
-      return A.g + freq.map((c, j) => `<rect class="bar ${j < 3 ? 'smp' : j === 3 ? 'hl' : 'pop'}" x="${A.sx(j + 1) - bw / 2}" y="${A.sy(c)}" width="${bw}" height="${A.sy(0) - A.sy(c)}"/>` + txt(A.sx(j + 1), A.sy(c) - 5, c + '%', 'tk')).join(''); });
-    info.innerHTML = `<div class="legend"><span><i style="background:var(--sea3)"></i>מנבאים אמיתיים</span><span><i style="background:var(--mg)"></i>X4: מתואם עם X1, בלי תרומה משלו</span><span><i style="background:var(--sea)"></i>רעש</span></div>` + readout([['λ', F(Math.exp(ll), 3)], ['מנבאי רעש שנבחרו בממוצע (מתוך 4)', F(freq.slice(4).reduce((a, b) => a + b, 0) / 100, 2)]]);
-  }
-  body.append(controls(sl, sn, sg), f.node, info); run(); return card;
-} };
-
 /* ---------- U12: sampling distribution of the odds ratio ---------- */
 LABS.logitsim = { u: 12, t: 'כמה יציב יחס הסיכויים? 300 מדגמים', make() {
   const { card, body } = labCard('התפלגות הדגימה של OR', 'הסיכוי לעבור מבחן תלוי בשעות לימוד (0–10), עם OR אמיתי לכל שעה. בכל מדגם מאמדים רגרסיה לוגיסטית. כל עמודה: log(OR) שנאמד במדגם אחד.', ['עם n = 30: האם ההתפלגות סימטרית סביב האמת? לאיזה כיוון היא נמתחת?', 'כמה מדגמים מגיעים ל"הפרדה מלאה", שבה האומד בורח לאינסוף?', 'כמה n צריך כדי שהאומדים יתרכזו סביב האמת?']);
@@ -185,15 +121,12 @@ LABS.logitsim = { u: 12, t: 'כמה יציב יחס הסיכויים? 300 מדג
 } };
 
 /* attach to units (after existing labs) */
-['unbias', 'powersim', 'bfsim', 'misssim', 'slopesim', 'centersim', 'bvsim', 'lassostab', 'logitsim'].forEach(k => { const u = UNITS.find(x => x.id === LABS[k].u); if (u && !u.labs.includes(k)) u.labs.push(k); });
+['unbias', 'powersim', 'bfsim', 'misssim', 'slopesim', 'logitsim'].forEach(k => { const u = UNITS.find(x => x.id === LABS[k].u); if (u && !u.labs.includes(k)) u.labs.push(k); });
 Object.assign(LIFE.l, {
   unbias: 'מודדים את אותו חפץ אלף פעם במשקל: משקל "חסר הטיה" לא צודק בכל שקילה, אבל הממוצע של השקילות פוגע בדיוק.',
   powersim: 'אם אלף מעבדות מריצות את אותו ניסוי, איזה חלק מהן "יגלה" את האפקט? זו העוצמה.',
   bfsim: 'אותו בלש, אלף זירות פשע: באיזו תדירות הראיות מצביעות על החשוד הנכון, ובאיזו תדירות הן מטעות?',
   misssim: 'סקר בעיתון שבו רק המרוצים עונים: גם אלף סקרים כאלה ייתנו בממוצע תמונה ורודה מדי. הטיה לא נעלמת עם חזרות.',
   slopesim: 'חוק האצבע של הגלידה, לפי קיץ אחר בכל פעם: כמה הוא היה משתנה?',
-  centersim: 'לשאול "מה הקפה עושה למי שישן 0 שעות?" זה לנחש על אדם שלא קיים. לכן התשובה קופצת.',
-  bvsim: 'מאה סטודנטים, כל אחד שינן מבחן דוגמה אחר: הממוצע שלהם אולי נכון, אבל כל אחד לחוד טועה בגדול.',
-  lassostab: 'אם הרכב הקבוצה משתנה מכל משחק למשחק, אל תסמכו על אף הרכב בודד.',
   logitsim: 'עם 30 סטודנטים, "כל שעת לימוד מכפילה את הסיכוי פי 5" יכול לצאת סתם במזל.',
 });
